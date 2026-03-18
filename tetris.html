@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Tetris</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #1a1a2e;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: monospace;
+      color: #eee;
+    }
+    #game-container {
+      display: flex;
+      gap: 24px;
+      align-items: flex-start;
+    }
+    canvas {
+      border: 2px solid #444;
+      background: #0f0f1a;
+      display: block;
+    }
+    #sidebar {
+      width: 140px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .panel {
+      background: #16213e;
+      border: 1px solid #444;
+      padding: 12px;
+      border-radius: 4px;
+    }
+    .panel h3 {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: #888;
+      margin-bottom: 8px;
+    }
+    .panel .value {
+      font-size: 22px;
+      font-weight: bold;
+      color: #fff;
+    }
+    #next-canvas {
+      border: none;
+      background: transparent;
+    }
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      z-index: 10;
+    }
+    #overlay h1 { font-size: 40px; letter-spacing: 4px; color: #fff; }
+    #overlay p  { color: #aaa; font-size: 14px; }
+    #overlay button {
+      margin-top: 10px;
+      padding: 10px 28px;
+      font-size: 16px;
+      font-family: monospace;
+      background: #e94560;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      letter-spacing: 1px;
+    }
+    #overlay button:hover { background: #c73652; }
+    .controls { font-size: 12px; color: #666; line-height: 1.8; }
+    .controls span { color: #aaa; }
+    #sound-btn {
+      background: #16213e;
+      border: 1px solid #444;
+      color: #aaa;
+      font-family: monospace;
+      font-size: 13px;
+      padding: 7px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      width: 100%;
+      text-align: left;
+      letter-spacing: 1px;
+    }
+    #sound-btn:hover { border-color: #888; color: #fff; }
+  </style>
+</head>
+<body>
+
+<div id="overlay">
+  <h1>TETRIS</h1>
+  <div class="controls">
+    <span>Arrow Keys</span> — Move / Rotate<br>
+    <span>Down</span> — Soft drop<br>
+    <span>Space</span> — Hard drop<br>
+    <span>Z</span> — Flip piece<br>
+    <span>P</span> — Pause
+  </div>
+  <button id="start-btn">START</button>
+</div>
+
+<div id="game-container">
+  <canvas id="board" width="300" height="600"></canvas>
+  <div id="sidebar">
+    <div class="panel">
+      <h3>Score</h3>
+      <div class="value" id="score-display">0</div>
+    </div>
+    <div class="panel">
+      <h3>Level</h3>
+      <div class="value" id="level-display">1</div>
+    </div>
+    <div class="panel">
+      <h3>Lines</h3>
+      <div class="value" id="lines-display">0</div>
+    </div>
+    <div class="panel">
+      <h3>Next</h3>
+      <canvas id="next-canvas" width="120" height="80"></canvas>
+    </div>
+    <button id="sound-btn">🔊 Sound ON</button>
+  </div>
+</div>
+
+<script>
+// ── Audio ─────────────────────────────────────────────────────────────
+let audioCtx = null;
+let soundEnabled = true;
+
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function playTone(freq, type, duration, volume, freqEnd) {
+  if (!soundEnabled) return;
+  const ctx2 = getAudioCtx();
+  const osc  = ctx2.createOscillator();
+  const gain = ctx2.createGain();
+  osc.connect(gain);
+  gain.connect(ctx2.destination);
+  osc.type = type || 'sine';
+  const now = ctx2.currentTime;
+  osc.frequency.setValueAtTime(freq, now);
+  if (freqEnd) osc.frequency.linearRampToValueAtTime(freqEnd, now + duration);
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function playSound(type) {
+  if (!soundEnabled) return;
+  switch (type) {
+    case 'move':
+      playTone(200, 'sine', 0.04, 0.04);
+      break;
+    case 'rotate':
+      playTone(280, 'square', 0.07, 0.05, 480);
+      break;
+    case 'flip':
+      playTone(480, 'square', 0.07, 0.05, 280);
+      break;
+    case 'lock':
+      playTone(160, 'sine', 0.1, 0.1, 120);
+      break;
+    case 'drop':
+      playTone(140, 'sawtooth', 0.14, 0.18, 55);
+      break;
+    case 'clear': {
+      const ctx2 = getAudioCtx();
+      [523, 659, 784, 1047].forEach((f, i) => {
+        const osc  = ctx2.createOscillator();
+        const gain = ctx2.createGain();
+        osc.connect(gain); gain.connect(ctx2.destination);
+        osc.type = 'sine'; osc.frequency.value = f;
+        const t = ctx2.currentTime + i * 0.07;
+        gain.gain.setValueAtTime(0.14, t);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+        osc.start(t); osc.stop(t + 0.12);
+      });
+      break;
+    }
+    case 'gameover':
+      playTone(440, 'sawtooth', 0.9, 0.2, 110);
+      break;
+  }
+}
+
+document.getElementById('sound-btn').addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  document.getElementById('sound-btn').textContent = soundEnabled ? '🔊 Sound ON' : '🔇 Sound OFF';
+});
+
+// ── Game constants ────────────────────────────────────────────────────
+const COLS = 10, ROWS = 20, BLOCK = 30;
+const COLORS = [
+  null,
+  '#00f0f0', // I - cyan
+  '#0000f0', // J - blue
+  '#f0a000', // L - orange
+  '#f0f000', // O - yellow
+  '#00f000', // S - green
+  '#a000f0', // T - purple
+  '#f00000', // Z - red
+];
+const PIECES = [
+  null,
+  [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]], // I
+  [[2,0,0],[2,2,2],[0,0,0]],                  // J
+  [[0,0,3],[3,3,3],[0,0,0]],                  // L
+  [[4,4],[4,4]],                              // O
+  [[0,5,5],[5,5,0],[0,0,0]],                  // S
+  [[0,6,0],[6,6,6],[0,0,0]],                  // T
+  [[7,7,0],[0,7,7],[0,0,0]],                  // Z
+];
+
+const boardCanvas = document.getElementById('board');
+const ctx = boardCanvas.getContext('2d');
+const nextCanvas = document.getElementById('next-canvas');
+const nctx = nextCanvas.getContext('2d');
+
+let board, piece, nextPiece, score, level, lines, gameOver, paused, dropInterval, lastTime, animId;
+
+function newBoard() {
+  return Array.from({length: ROWS}, () => Array(COLS).fill(0));
+}
+
+function randomPiece() {
+  const id = Math.floor(Math.random() * 7) + 1;
+  const matrix = PIECES[id].map(r => [...r]);
+  return {
+    id, matrix,
+    x: Math.floor(COLS / 2) - Math.floor(matrix[0].length / 2), y: 0,
+    baseMatrix: matrix.map(r => [...r]), // snapshot used for flip cycling
+    flipState: 0,                        // 0=none 1=flipH 2=flipV 3=both
+  };
+}
+
+function rotate(matrix) {
+  const N = matrix.length;
+  return matrix[0].map((_, c) => matrix.map((_, r) => matrix[N - 1 - r][c]));
+}
+
+function flipH(matrix) { return matrix.map(row => [...row].reverse()); }
+function flipV(matrix) { return [...matrix].reverse().map(r => [...r]); }
+
+function collides(b, p, dx = 0, dy = 0, mat = p.matrix) {
+  for (let r = 0; r < mat.length; r++) {
+    for (let c = 0; c < mat[r].length; c++) {
+      if (!mat[r][c]) continue;
+      const nx = p.x + c + dx, ny = p.y + r + dy;
+      if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+      if (ny >= 0 && b[ny][nx]) return true;
+    }
+  }
+  return false;
+}
+
+function merge(b, p) {
+  p.matrix.forEach((row, r) => {
+    row.forEach((val, c) => {
+      if (val) b[p.y + r][p.x + c] = val;
+    });
+  });
+}
+
+function clearLines() {
+  let cleared = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (board[r].every(v => v !== 0)) {
+      board.splice(r, 1);
+      board.unshift(Array(COLS).fill(0));
+      cleared++;
+      r++;
+    }
+  }
+  if (cleared) {
+    playSound('clear');
+    const pts = [0, 100, 300, 500, 800];
+    score += (pts[cleared] || 800) * level;
+    lines += cleared;
+    level = Math.floor(lines / 10) + 1;
+    dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+    updateUI();
+  }
+}
+
+function spawnPiece() {
+  piece = nextPiece || randomPiece();
+  nextPiece = randomPiece();
+  if (collides(board, piece)) {
+    endGame();
+  }
+}
+
+function hardDrop() {
+  while (!collides(board, piece, 0, 1)) piece.y++;
+  playSound('drop');
+  lockPiece();
+}
+
+function lockPiece() {
+  merge(board, piece);
+  playSound('lock');
+  clearLines();
+  spawnPiece();
+}
+
+function moveLeft()  { if (!collides(board, piece, -1, 0)) { piece.x--; playSound('move'); } }
+function moveRight() { if (!collides(board, piece,  1, 0)) { piece.x++; playSound('move'); } }
+function moveDown()  {
+  if (!collides(board, piece, 0, 1)) { piece.y++; return true; }
+  lockPiece();
+  return false;
+}
+
+function rotatePiece() {
+  const rot = rotate(piece.matrix);
+  for (const kick of [0, -1, 1, -2, 2]) {
+    if (!collides(board, piece, kick, 0, rot)) {
+      piece.matrix = rot;
+      piece.x += kick;
+      // After rotation, set the new rotated state as the flip base and reset flip
+      piece.baseMatrix = rot.map(r => [...r]);
+      piece.flipState = 0;
+      playSound('rotate');
+      return;
+    }
+  }
+}
+
+function flipPiece() {
+  // Cycle: 0=none → 1=flipH → 2=flipV → 3=flipH+flipV → back to 0
+  const nextState = (piece.flipState + 1) % 4;
+  let mat = piece.baseMatrix.map(r => [...r]);
+  if (nextState === 1 || nextState === 3) mat = flipH(mat);
+  if (nextState === 2 || nextState === 3) mat = flipV(mat);
+
+  for (const kick of [0, -1, 1, -2, 2]) {
+    if (!collides(board, piece, kick, 0, mat)) {
+      piece.matrix = mat;
+      piece.x += kick;
+      piece.flipState = nextState;
+      playSound('flip');
+      return;
+    }
+  }
+}
+
+function ghostY() {
+  let gy = piece.y;
+  while (!collides(board, { ...piece, y: gy + 1 }, 0, 0)) gy++;
+  return gy;
+}
+
+function drawBlock(context, x, y, colorId, alpha = 1) {
+  const color = COLORS[colorId];
+  context.globalAlpha = alpha;
+  context.fillStyle = color;
+  context.fillRect(x * BLOCK + 1, y * BLOCK + 1, BLOCK - 2, BLOCK - 2);
+  // shine
+  context.fillStyle = 'rgba(255,255,255,0.15)';
+  context.fillRect(x * BLOCK + 1, y * BLOCK + 1, BLOCK - 2, 6);
+  context.globalAlpha = 1;
+}
+
+function drawBoard() {
+  ctx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+
+  // Grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      ctx.strokeRect(c * BLOCK, r * BLOCK, BLOCK, BLOCK);
+    }
+  }
+
+  // Placed blocks
+  board.forEach((row, r) => {
+    row.forEach((val, c) => {
+      if (val) drawBlock(ctx, c, r, val);
+    });
+  });
+
+  // Ghost piece
+  if (piece) {
+    const gy = ghostY();
+    piece.matrix.forEach((row, r) => {
+      row.forEach((val, c) => {
+        if (val) drawBlock(ctx, piece.x + c, gy + r, val, 0.2);
+      });
+    });
+
+    // Active piece
+    piece.matrix.forEach((row, r) => {
+      row.forEach((val, c) => {
+        if (val) drawBlock(ctx, piece.x + c, piece.y + r, val);
+      });
+    });
+  }
+
+  if (paused) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, boardCanvas.width, boardCanvas.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 28px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('PAUSED', boardCanvas.width / 2, boardCanvas.height / 2);
+  }
+}
+
+function drawNext() {
+  nctx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+  if (!nextPiece) return;
+  const mat = nextPiece.matrix;
+  const offX = Math.floor((4 - mat[0].length) / 2);
+  const offY = Math.floor((3 - mat.length) / 2);
+  const s = 24;
+  mat.forEach((row, r) => {
+    row.forEach((val, c) => {
+      if (val) {
+        nctx.fillStyle = COLORS[val];
+        nctx.fillRect((offX + c) * s + 1, (offY + r) * s + 1, s - 2, s - 2);
+        nctx.fillStyle = 'rgba(255,255,255,0.15)';
+        nctx.fillRect((offX + c) * s + 1, (offY + r) * s + 1, s - 2, 5);
+      }
+    });
+  });
+}
+
+function updateUI() {
+  document.getElementById('score-display').textContent = score;
+  document.getElementById('level-display').textContent = level;
+  document.getElementById('lines-display').textContent = lines;
+}
+
+let dropCounter = 0;
+function gameLoop(ts = 0) {
+  const delta = ts - lastTime;
+  lastTime = ts;
+  if (!paused && !gameOver) {
+    dropCounter += delta;
+    if (dropCounter >= dropInterval) {
+      moveDown();
+      dropCounter = 0;
+    }
+  }
+  drawBoard();
+  drawNext();
+  animId = requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+  board = newBoard();
+  score = 0; level = 1; lines = 0;
+  dropInterval = 1000;
+  dropCounter = 0;
+  gameOver = false; paused = false;
+  lastTime = 0;
+  nextPiece = randomPiece();
+  spawnPiece();
+  updateUI();
+  document.getElementById('overlay').style.display = 'none';
+  if (animId) cancelAnimationFrame(animId);
+  animId = requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+  playSound('gameover');
+  gameOver = true;
+  const overlay = document.getElementById('overlay');
+  overlay.querySelector('h1').textContent = 'GAME OVER';
+  overlay.querySelector('p') && (overlay.querySelector('p').textContent = '');
+  overlay.querySelector('button').textContent = 'PLAY AGAIN';
+  overlay.style.display = 'flex';
+}
+
+document.getElementById('start-btn').addEventListener('click', startGame);
+
+document.addEventListener('keydown', e => {
+  if (gameOver) return;
+  switch (e.code) {
+    case 'ArrowLeft':  e.preventDefault(); moveLeft();    break;
+    case 'ArrowRight': e.preventDefault(); moveRight();   break;
+    case 'ArrowDown':  e.preventDefault(); moveDown();    break;
+    case 'ArrowUp':    e.preventDefault(); rotatePiece(); break;
+    case 'Space':      e.preventDefault(); hardDrop();    break;
+    case 'KeyZ':       e.preventDefault(); flipPiece();   break;
+    case 'KeyP':
+      paused = !paused;
+      if (!paused) { lastTime = performance.now(); dropCounter = 0; }
+      break;
+  }
+});
+</script>
+</body>
+</html>
