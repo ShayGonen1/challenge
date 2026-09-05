@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f19">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Real or AI?</title>
+<style>
+  :root{
+    --bg:#0b0f19; --bg2:#121a2c; --card:#151d31; --line:#26314b;
+    --fg:#e9edf7; --mut:#8b97b5;
+    --ok:#37d67a; --bad:#ff5470; --ai:#a06bff; --real:#25b6ff; --warn:#ffcc4d;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(120% 80% at 50% 0%,#17203a 0%,var(--bg) 60%);
+    color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    overflow:hidden; overscroll-behavior:none; touch-action:manipulation;
+  }
+  #app{
+    height:100%; max-width:470px; margin:0 auto;
+    display:flex; flex-direction:column; gap:10px;
+    padding:calc(10px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  /* ---------- HUD ---------- */
+  #hud{display:flex;align-items:center;gap:8px}
+  .stat{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 8px;text-align:center;min-width:0}
+  .stat b{display:block;font-size:17px;line-height:1.15;font-variant-numeric:tabular-nums}
+  .stat span{display:block;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #lives{letter-spacing:1px;font-size:15px}
+  #btnLang,#btnSound{background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:12px;
+    height:40px;min-width:40px;font-size:13px;font-weight:700;cursor:pointer}
+
+  /* ---------- timer ---------- */
+  #tbar{height:6px;border-radius:99px;background:#1b2337;overflow:hidden;flex:none}
+  #tbar i{display:block;height:100%;width:100%;border-radius:99px;
+    background:linear-gradient(90deg,var(--real),var(--ai));transform-origin:left center}
+  body[dir=rtl] #tbar i{transform-origin:right center}
+
+  /* ---------- card ---------- */
+  #stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:0}
+  #card{
+    position:relative;width:100%;height:100%;max-height:100%;aspect-ratio:4/5;
+    border-radius:20px;overflow:hidden;background:#0a0d16;
+    border:1px solid var(--line);box-shadow:0 18px 40px rgba(0,0,0,.5);
+    touch-action:none;will-change:transform;
+  }
+  #pic{display:block;width:100%;height:100%;object-fit:cover;transform-origin:center center}
+  #picWrap{position:absolute;inset:0;overflow:hidden}
+  .stamp{
+    position:absolute;top:16px;padding:6px 14px;border-radius:10px;font-weight:900;font-size:20px;
+    letter-spacing:.08em;border:3px solid;opacity:0;pointer-events:none;
+  }
+  #stampReal{inset-inline-start:16px;color:var(--real);border-color:var(--real);transform:rotate(-12deg)}
+  #stampAI{inset-inline-end:16px;color:var(--ai);border-color:var(--ai);transform:rotate(12deg)}
+  #ring{position:absolute;border:3px solid var(--warn);border-radius:50%;opacity:0;pointer-events:none;
+    box-shadow:0 0 0 9999px rgba(4,6,12,.45);animation:pulse 1s ease-out infinite}
+  @keyframes pulse{0%{transform:scale(.86)}50%{transform:scale(1.06)}100%{transform:scale(.86)}}
+  #reveal{
+    position:absolute;inset-inline:0;bottom:0;padding:14px 16px calc(16px);
+    background:linear-gradient(180deg,rgba(8,11,20,0) 0%,rgba(8,11,20,.93) 45%);
+    transform:translateY(102%);transition:transform .22s ease;
+  }
+  #reveal.on{transform:translateY(0)}
+  #verdict{font-size:19px;font-weight:800;margin-bottom:2px}
+  #truth{font-size:13px;color:#cfd7ea;font-weight:600}
+  #tell{font-size:12.5px;color:var(--mut);margin-top:3px;line-height:1.35}
+  #pts{position:absolute;inset-inline-end:16px;bottom:14px;font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}
+  #flash{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .18s}
+
+  /* ---------- controls ---------- */
+  #controls{display:flex;gap:10px;flex:none;direction:ltr}
+  .big{
+    flex:1;height:60px;border-radius:16px;border:1px solid var(--line);
+    background:var(--card);color:var(--fg);font-size:16px;font-weight:800;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:7px;transition:transform .08s,filter .15s;
+  }
+  .big:active{transform:scale(.96)}
+  .big:disabled{opacity:.45}
+  #btnAI{border-color:#4b2f86;background:linear-gradient(180deg,#251a44,#1a1330);color:#c8adff}
+  #btnReal{border-color:#14567a;background:linear-gradient(180deg,#0f3550,#0d2739);color:#8fd8ff}
+  #btnZoom{flex:0 0 60px;font-size:20px}
+  #btnZoom.on{border-color:var(--warn);color:var(--warn)}
+  #hint{flex:none;text-align:center;font-size:11px;color:var(--mut);height:14px}
+
+  /* ---------- overlay ---------- */
+  #overlay{position:fixed;inset:0;background:rgba(6,9,17,.92);backdrop-filter:blur(6px);
+    display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}
+  #overlay.hide{display:none}
+  .panel{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);
+    border-radius:22px;padding:22px;max-height:88vh;overflow:auto}
+  .panel h1{font-size:29px;line-height:1.1;margin-bottom:6px}
+  .panel h2{font-size:24px;margin-bottom:10px}
+  .panel p{font-size:13.5px;color:var(--mut);line-height:1.5}
+  .rules{margin:14px 0;display:flex;flex-direction:column;gap:8px}
+  .rule{display:flex;gap:9px;align-items:flex-start;font-size:13px;color:#cfd7ea;line-height:1.4}
+  .rule i{font-style:normal;flex:none;width:22px;text-align:center}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:16px 0}
+  .box{background:#101728;border:1px solid var(--line);border-radius:14px;padding:11px;text-align:center}
+  .box b{display:block;font-size:23px;font-variant-numeric:tabular-nums}
+  .box span{font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--mut)}
+  .cta{width:100%;height:54px;border-radius:15px;border:0;cursor:pointer;font-size:16px;font-weight:800;
+    background:linear-gradient(90deg,var(--real),var(--ai));color:#08101c;margin-top:6px}
+  .cta.ghost{background:#101728;border:1px solid var(--line);color:var(--fg);margin-top:9px;height:46px;font-size:14px}
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));
+    background:#101728;border:1px solid var(--line);color:var(--fg);padding:10px 18px;border-radius:99px;
+    font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:40}
+  #toast.on{opacity:1}
+  @media (max-height:640px){
+    .big{height:52px} .panel h1{font-size:25px} #hint{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <button id="btnLang" type="button">עב</button>
+    <div class="stat"><b id="score">0</b><span data-t="score">Score</span></div>
+    <div class="stat"><b id="streak">0</b><span data-t="streak">Streak</span></div>
+    <div class="stat"><b id="lives">♥♥♥</b><span data-t="lives">Lives</span></div>
+    <button id="btnSound" type="button">🔊</button>
+  </div>
+
+  <div id="tbar"><i id="tfill"></i></div>
+
+  <div id="stage">
+    <div id="card">
+      <div id="picWrap"><canvas id="pic" width="720" height="900"></canvas></div>
+      <div id="flash"></div>
+      <div id="ring"></div>
+      <div class="stamp" id="stampReal">REAL</div>
+      <div class="stamp" id="stampAI">AI</div>
+      <div id="reveal">
+        <div id="verdict"></div>
+        <div id="truth"></div>
+        <div id="tell"></div>
+        <div id="pts"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button class="big" id="btnAI" type="button">🤖 <span data-t="ai">AI</span></button>
+    <button class="big" id="btnZoom" type="button">🔍</button>
+    <button class="big" id="btnReal" type="button">📷 <span data-t="real">Real</span></button>
+  </div>
+  <div id="hint" data-t="hint">Swipe left = AI · Swipe right = Real</div>
+</div>
+
+<div id="overlay"><div class="panel" id="panel"></div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ==========================================================================
+   Real or AI?  —  a self-contained mobile guessing game.
+
+   Every picture is drawn from scratch on a canvas with a seeded PRNG, so the
+   game needs no assets and no network. Half of the pictures are rendered
+   "clean" (REAL); the other half get one authentic generative-AI tell baked
+   in — six fingers, gibberish signage, a reflection that doesn't match, two
+   light sources, melting geometry — and the reveal circles the giveaway so
+   the player actually learns what to look for.
+   ========================================================================== */
+
+/* ----------------------------- i18n ----------------------------- */
+const I18N = {
+  en:{
+    dir:"ltr", other:"עב",
+    title:"Real or AI?", tagline:"One picture at a time. Camera, or machine?",
+    r1:"Swipe <b>right</b> for a real photo, <b>left</b> for AI — or tap the buttons.",
+    r2:"Beat the clock: answering fast is worth more points.",
+    r3:"Hunt for the tells — hands, text, reflections, shadows, repeated patterns.",
+    r4:"Three lives. A miss or a timeout costs one.",
+    play:"Play", again:"Play again", share:"Copy result", copied:"Copied to clipboard",
+    score:"Score", streak:"Streak", lives:"Lives", best:"Best", accuracy:"Accuracy", longest:"Best streak", endless:"Endless",
+    real:"Real", ai:"AI", hint:"Swipe left = AI · Swipe right = Real",
+    correct:"Correct!", wrong:"Wrong", timeup:"Time's up",
+    wasReal:"It was a real photo.", wasAI:"It was AI-generated.",
+    realNote:"Nothing in the frame breaks.",
+    over:"Game over", newBest:"New personal best!",
+    shareText:(s,a,st)=>`Real or AI? — ${s} points, ${a}% accuracy, best streak ${st}. Can you beat it?`,
+    tells:{
+      reflection:"The reflection doesn't match the ridgeline above it.",
+      twoSuns:"Two suns — impossible lighting.",
+      warpHorizon:"The horizon bends where water meets land.",
+      meltTree:"A tree smears down into the water.",
+      garbledSign:"The sign's lettering is gibberish.",
+      meltWindows:"The window grid melts and merges.",
+      cloneBuilding:"Two towers are pixel-for-pixel identical.",
+      shadowConflict:"Shadows fall in opposite directions.",
+      eyeMismatch:"The eyes don't match each other.",
+      extraFinger:"Six fingers on that hand.",
+      hairMerge:"Hair dissolves into the background.",
+      glassesWarp:"The glasses warp and cut through the face.",
+      forkTines:"The fork's tines bend and fuse together.",
+      meltFood:"The food melts into the plate with no edge.",
+      plateWarp:"The rim of the plate never closes.",
+      floatingShadow:"The shadow is detached from the object.",
+      legCount:"The sofa is missing a leg.",
+      warpLines:"Straight lines bow and refuse to converge.",
+      frameBleed:"The picture spills outside its frame."
+    }
+  },
+  he:{
+    dir:"rtl", other:"EN",
+    title:"אמיתי או AI?", tagline:"תמונה אחת בכל פעם. מצלמה, או מכונה?",
+    r1:"החליקו <b>ימינה</b> לתמונה אמיתית, <b>שמאלה</b> ל‑AI — או לחצו על הכפתורים.",
+    r2:"מרוץ נגד השעון: תשובה מהירה שווה יותר נקודות.",
+    r3:"חפשו את הסימנים — ידיים, טקסט, השתקפויות, צללים ותבניות שחוזרות.",
+    r4:"שלושה חיים. טעות או פספוס זמן עולים חיים.",
+    play:"התחילו", again:"סיבוב נוסף", share:"העתיקו תוצאה", copied:"הועתק",
+    score:"ניקוד", streak:"רצף", lives:"חיים", best:"שיא", accuracy:"דיוק", longest:"הרצף הארוך", endless:"בלי סוף",
+    real:"אמיתי", ai:"AI", hint:"החלקה שמאלה = AI · החלקה ימינה = אמיתי",
+    correct:"נכון!", wrong:"טעות", timeup:"נגמר הזמן",
+    wasReal:"זו הייתה תמונה אמיתית.", wasAI:"זו הייתה תמונה שנוצרה ב‑AI.",
+    realNote:"שום דבר בפריים לא נשבר.",
+    over:"המשחק נגמר", newBest:"שיא אישי חדש!",
+    shareText:(s,a,st)=>`אמיתי או AI? — ${s} נקודות, ${a}% דיוק, רצף שיא ${st}. תצליחו לנצח?`,
+    tells:{
+      reflection:"ההשתקפות במים לא תואמת את קו הרכס שמעליה.",
+      twoSuns:"שתי שמשות — תאורה בלתי אפשרית.",
+      warpHorizon:"קו האופק מתעקם במפגש בין המים ליבשה.",
+      meltTree:"עץ נמרח כלפי מטה אל תוך המים.",
+      garbledSign:"האותיות על השלט הן ג'יבריש.",
+      meltWindows:"רשת החלונות נמסה ומתמזגת.",
+      cloneBuilding:"שני מגדלים זהים לחלוטין, פיקסל בפיקסל.",
+      shadowConflict:"הצללים נופלים לכיוונים מנוגדים.",
+      eyeMismatch:"העיניים לא תואמות זו לזו.",
+      extraFinger:"שש אצבעות ביד.",
+      hairMerge:"השיער נמס לתוך הרקע.",
+      glassesWarp:"המשקפיים מתעוותות וחוצות את הפנים.",
+      forkTines:"שיני המזלג מתעקמות ומתאחות זו לזו.",
+      meltFood:"האוכל נמס אל תוך הצלחת בלי קו הפרדה.",
+      plateWarp:"שפת הצלחת לא נסגרת.",
+      floatingShadow:"הצל מנותק מהחפץ.",
+      legCount:"לספה חסרה רגל.",
+      warpLines:"קווים ישרים מתעקלים ולא מתכנסים.",
+      frameBleed:"התמונה גולשת אל מחוץ למסגרת."
+    }
+  }
+};
+
+/* ----------------------------- helpers ----------------------------- */
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => v<a?a:v>b?b:v;
+const lerp  = (a,b,t) => a+(b-a)*t;
+
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function rng(seed){
+  const n = mulberry32(seed);
+  return {
+    n,
+    f:(a,b)=>a+(b-a)*n(),
+    i:(a,b)=>Math.floor(a+(b-a+1)*n()),
+    b:(p=.5)=>n()<p,
+    pick:arr=>arr[Math.floor(n()*arr.length)],
+    sign:()=>n()<.5?-1:1
+  };
+}
+function hsl(h,s,l,a=1){ return `hsla(${h},${s}%,${l}%,${a})`; }
+
+/* One shared noise tile, reused for film grain on every frame we render. */
+const GRAIN = (()=>{
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"), d = g.createImageData(128,128);
+  for(let i=0;i<d.data.length;i+=4){
+    const v = 120 + Math.random()*135;
+    d.data[i] = d.data[i+1] = d.data[i+2] = v; d.data[i+3] = 255;
+  }
+  g.putImageData(d,0,0);
+  return c;
+})();
+
+function grain(g,w,h,amount){
+  g.save(); g.globalAlpha = amount; g.globalCompositeOperation = "overlay";
+  const p = g.createPattern(GRAIN,"repeat"); g.fillStyle = p; g.fillRect(0,0,w,h);
+  g.restore();
+}
+function vignette(g,w,h,strength){
+  const gr = g.createRadialGradient(w/2,h*.48,h*.2,w/2,h*.5,h*.78);
+  gr.addColorStop(0,"rgba(0,0,0,0)"); gr.addColorStop(1,`rgba(0,0,0,${strength})`);
+  g.fillStyle = gr; g.fillRect(0,0,w,h);
+}
+function grade(g,w,h,hue,amount){
+  g.save(); g.globalCompositeOperation = "soft-light"; g.globalAlpha = amount;
+  g.fillStyle = hsl(hue,70,55); g.fillRect(0,0,w,h); g.restore();
+}
+function softBlob(g,x,y,r,color,alpha=1){
+  const gr = g.createRadialGradient(x,y,0,x,y,r);
+  gr.addColorStop(0,color); gr.addColorStop(1,"rgba(0,0,0,0)");
+  g.save(); g.globalAlpha = alpha; g.fillStyle = gr;
+  g.beginPath(); g.arc(x,y,r,0,7); g.fill(); g.restore();
+}
+function ellipse(g,x,y,rx,ry,fill,rot=0){
+  g.save(); g.beginPath(); g.ellipse(x,y,rx,ry,rot,0,7); g.fillStyle = fill; g.fill(); g.restore();
+}
+function rrect(g,x,y,w,h,r,fill){
+  g.beginPath();
+  if(g.roundRect) g.roundRect(x,y,w,h,r);
+  else { g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r);
+         g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+  g.fillStyle = fill; g.fill();
+}
+
+/* ==========================================================================
+   Scene painters.  Each one returns { tell, focus } where `tell` is the key
+   of the injected AI artifact (null for a real photo) and `focus` is the
+   normalised spot the reveal circles.  `sub` (0..1) rises with the level and
+   makes artifacts smaller / fainter.
+   ========================================================================== */
+
+function ridgePts(R,w,baseY,amp,n){
+  const pts=[];
+  for(let i=0;i<=n;i++) pts.push([w*i/n, baseY-amp*(.28+.72*R.n())]);
+  pts[0][1]=baseY-amp*.35; pts[n][1]=baseY-amp*.35;
+  return pts;
+}
+function drawRidge(g,pts,baseY,color){
+  g.beginPath(); g.moveTo(pts[0][0],baseY);
+  for(const p of pts) g.lineTo(p[0],p[1]);
+  g.lineTo(pts[pts.length-1][0],baseY); g.closePath();
+  g.fillStyle=color; g.fill();
+}
+
+/* ------------------------------ 1. landscape ------------------------------ */
+function sceneLandscape(g,w,h,R,ai,sub){
+  const P = R.pick([
+    {top:[212,62,24],bot:[26,78,60],sun:[36,96,72],hz:22},
+    {top:[206,72,44],bot:[196,52,74],sun:[48,98,86],hz:200},
+    {top:[250,46,17],bot:[302,36,44],sun:[322,72,74],hz:290}
+  ]);
+  const art = ai ? R.pick(["reflection","twoSuns","warpHorizon","meltTree"]) : null;
+  const horizon = h*R.f(.55,.63);
+  const bend = art==="warpHorizon" ? h*lerp(.085,.042,sub) : 0;
+  const bendPhase = R.f(0,6.28);
+  const waterTop = x => horizon + Math.sin(x/w*3.1+bendPhase)*bend;
+
+  let gr=g.createLinearGradient(0,0,0,horizon);
+  gr.addColorStop(0,hsl(P.top[0],P.top[1],P.top[2]));
+  gr.addColorStop(1,hsl(P.bot[0],P.bot[1],P.bot[2]));
+  g.fillStyle=gr; g.fillRect(0,0,w,horizon+bend+3);
+
+  const sx=R.f(.2,.8)*w, sy=R.f(.13,.32)*h, sr=R.f(.035,.055)*w;
+  const sun=(x,y,r,a)=>{
+    softBlob(g,x,y,r*8,hsl(P.sun[0],P.sun[1],P.sun[2],.5*a),1);
+    ellipse(g,x,y,r,r,hsl(P.sun[0],P.sun[1],Math.min(96,P.sun[2]+16),a));
+  };
+  sun(sx,sy,sr,1);
+  let sx2=null;
+  if(art==="twoSuns"){ sx2 = w-sx + R.f(-.06,.06)*w; sun(sx2, sy+R.f(-.05,.05)*h, sr*lerp(.95,.7,sub), lerp(1,.72,sub)); }
+
+  for(let i=0;i<R.i(3,7);i++){
+    const cx=R.f(0,1)*w, cy=R.f(.05,.5)*horizon, cw=R.f(.14,.34)*w;
+    for(let k=0;k<5;k++)
+      softBlob(g,cx+R.f(-.5,.5)*cw, cy+R.f(-.18,.18)*cw*.35, cw*R.f(.22,.46),
+               hsl(P.hz,40,R.f(58,80),.42),.8);
+  }
+
+  const ridges=[];
+  for(let L=0;L<3;L++){
+    const amp=(.30-L*.075)*h*R.f(.85,1.15);
+    ridges.push({pts:ridgePts(R,w,horizon,amp,7+L*5), color:hsl(P.hz,26-L*6,44-L*15)});
+  }
+  for(const r of ridges) drawRidge(g,r.pts,horizon+bend+2,r.color);
+
+  g.save();
+  g.beginPath(); g.moveTo(0,waterTop(0));
+  for(let x=0;x<=w;x+=8) g.lineTo(x,waterTop(x));
+  g.lineTo(w,h); g.lineTo(0,h); g.closePath(); g.clip();
+  gr=g.createLinearGradient(0,horizon,0,h);
+  gr.addColorStop(0,hsl(P.hz,34,30)); gr.addColorStop(1,hsl(P.hz+8,42,12));
+  g.fillStyle=gr; g.fillRect(0,horizon-bend-2,w,h);
+  g.strokeStyle="rgba(255,255,255,.20)"; g.lineWidth=3;
+  g.beginPath(); g.moveTo(0,waterTop(0));
+  for(let x=0;x<=w;x+=6) g.lineTo(x,waterTop(x));
+  g.stroke();
+
+  const mirror = (art==="reflection")
+    ? [0,1,2].map(L=>({pts:ridgePts(R,w,horizon,(.30-L*.075)*h*R.f(.85,1.15),7+L*5),
+                       color:ridges[L].color}))
+    : ridges;
+  g.save(); g.globalAlpha=.34;
+  g.translate(0,horizon*2); g.scale(1,-1);
+  for(const r of mirror) drawRidge(g,r.pts,horizon,r.color);
+  g.restore();
+
+  for(const gx of (sx2!==null?[sx,sx2]:[sx]))
+    for(let y=horizon;y<h;y+=R.f(9,17))
+      softBlob(g,gx+R.f(-.05,.05)*w, y, R.f(.02,.07)*w,
+               hsl(P.sun[0],P.sun[1],80,.30*(1-(y-horizon)/(h-horizon))),1);
+  for(let y=horizon+6;y<h;y+=R.f(11,22)){
+    g.strokeStyle=`rgba(255,255,255,${R.f(.03,.09)})`; g.lineWidth=R.f(1,3);
+    g.beginPath(); const x0=R.f(0,.6)*w; g.moveTo(x0,y); g.lineTo(x0+R.f(.12,.4)*w,y+R.f(-2,2)); g.stroke();
+  }
+  g.restore();
+
+  const trees=[];
+  for(let i=0;i<R.i(3,6);i++){
+    const tx=R.f(.05,.95)*w, ty=waterTop(tx)+R.f(-4,2), th=R.f(.05,.11)*h;
+    trees.push([tx,ty,th]);
+    g.fillStyle=hsl(P.hz,30,9);
+    g.fillRect(tx-2,ty-th*.45,4,th*.45);
+    g.beginPath(); g.moveTo(tx,ty-th); g.lineTo(tx+th*.24,ty-th*.35); g.lineTo(tx-th*.24,ty-th*.35); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(tx,ty-th*.75); g.lineTo(tx+th*.30,ty-th*.15); g.lineTo(tx-th*.30,ty-th*.15); g.closePath(); g.fill();
+  }
+
+  let focus={x:.5,y:.75,r:.22};
+  if(art==="reflection")   focus={x:.5,y:(horizon+ (h-horizon)*.45)/h, r:.3};
+  if(art==="twoSuns")      focus={x:sx2/w, y:sy/h, r:.16};
+  if(art==="warpHorizon")  focus={x:.5, y:horizon/h, r:.26};
+  if(art==="meltTree"){
+    const t=trees[0]; const [tx,ty,th]=t;
+    g.save(); g.globalCompositeOperation="source-over";
+    for(let k=0;k<26;k++){
+      const a=(1-k/26)*lerp(.75,.4,sub);
+      g.fillStyle=hsl(P.hz,30,9,a);
+      const yy=ty+k*th*.06, ww=lerp(th*.5,th*.12,k/26);
+      g.fillRect(tx-ww/2+Math.sin(k*.5)*3, yy, ww, th*.09);
+    }
+    g.restore();
+    focus={x:tx/w, y:(ty+th*.6)/h, r:.19};
+  }
+  return {tell:art,focus};
+}
+
+/* -------------------------------- 2. city -------------------------------- */
+const SIGN_WORDS=["HOTEL","CAFE","BANK","METRO","PIZZA","TOKYO","OPEN","LOTTO"];
+function garbleGlyphs(g,x,y,size,R,sub){
+  const chars="AEBRSHNOMKTUIDLPWG";
+  g.save(); g.translate(x,y); g.textAlign="center"; g.textBaseline="middle";
+  let cx=-size*1.6;
+  for(let i=0;i<R.i(5,7);i++){
+    g.save();
+    g.translate(cx, R.f(-.16,.16)*size);
+    g.rotate(R.f(-.22,.22));
+    g.scale(R.f(.55,1.35)*(R.b(.16)?-1:1), R.f(.75,1.25));
+    g.font=`900 ${size}px Georgia,serif`;
+    g.fillStyle=`rgba(255,246,214,${lerp(.95,.8,sub)})`;
+    g.fillText(R.pick(chars.split("")),0,0);
+    if(R.b(.4)) g.fillText(R.pick(chars.split("")), size*R.f(.1,.3), R.f(-.1,.1)*size);
+    g.restore();
+    cx += size*R.f(.42,.78);
+  }
+  g.restore();
+}
+function sceneCity(g,w,h,R,ai,sub){
+  const art = ai ? R.pick(["garbledSign","meltWindows","cloneBuilding","shadowConflict"]) : null;
+  const night = R.b(.6);
+  const skyA = night?[236,52,14]:[212,58,52], skyB = night?[268,44,26]:[28,62,66];
+  let gr=g.createLinearGradient(0,0,0,h*.7);
+  gr.addColorStop(0,hsl(...skyA)); gr.addColorStop(1,hsl(...skyB));
+  g.fillStyle=gr; g.fillRect(0,0,w,h);
+  if(night){
+    for(let i=0;i<70;i++) ellipse(g,R.f(0,1)*w,R.f(0,.5)*h,R.f(.6,1.7),R.f(.6,1.7),`rgba(255,255,255,${R.f(.2,.8)})`);
+    const mx=R.f(.1,.9)*w,my=R.f(.07,.2)*h;
+    softBlob(g,mx,my,h*.11,"rgba(226,232,255,.4)"); ellipse(g,mx,my,w*.032,w*.032,"#eef1ff");
+  }
+
+  const ground=h*.80;
+  for(let i=0;i<16;i++){
+    const bw=R.f(.06,.13)*w, bx=R.f(-.03,1)*w, bh=R.f(.10,.30)*h;
+    g.fillStyle=hsl(night?250:210, 22, night?18:52, .55);
+    g.fillRect(bx,ground-bh-h*.06,bw,bh+h*.06);
+  }
+
+  const B=[]; let x=-w*.04;
+  while(x<w*1.02){
+    const bw=R.f(.10,.20)*w;
+    B.push({x,bw,bh:R.f(.20,.52)*h,seed:R.i(1,1e9),hue:night?R.f(228,252):R.f(200,224),
+            lit:night?R.f(.35,.7):R.f(.05,.2)});
+    x+=bw+R.f(.004,.02)*w;
+  }
+  let cloneIdx=-1;
+  if(art==="cloneBuilding" && B.length>3){
+    cloneIdx=R.i(1,B.length-3);
+    B[cloneIdx+1]={...B[cloneIdx], x:B[cloneIdx].x+B[cloneIdx].bw+w*.012};
+    for(let k=cloneIdx+2;k<B.length;k++) B[k].x=B[k-1].x+B[k-1].bw+w*.012;
+  }
+  const meltIdx = art==="meltWindows" ? R.i(0,B.length-1) : -1;
+  if(meltIdx>=0) B[meltIdx].lit = Math.max(B[meltIdx].lit,.5);
+
+  B.forEach((b,idx)=>{
+    const top=ground-b.bh;
+    g.fillStyle=hsl(b.hue,20,night?11:34); g.fillRect(b.x,top,b.bw,b.bh);
+    g.fillStyle=hsl(b.hue,20,night?8:26); g.fillRect(b.x+b.bw*.82,top,b.bw*.18,b.bh);
+    const q=rng(b.seed), cols=Math.max(2,Math.round(b.bw/(w*.028))), rows=Math.round(b.bh/(h*.030));
+    const cw=b.bw/(cols+1), ch=b.bh/(rows+1);
+    for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+      if(!q.b(b.lit)) continue;
+      let wx=b.x+cw*(c+.6), wy=top+ch*(r+.7), ww=cw*.55, wh=ch*.55;
+      if(idx===meltIdx){
+        wx += Math.sin(r*.9+c*.4)*cw*lerp(1.5,.7,sub);
+        wy += Math.cos(c*1.1)*ch*lerp(.9,.4,sub);
+        if(q.b(.35)) wh *= lerp(4.5,2.4,sub);
+        if(q.b(.3))  ww *= 2.2;
+      }
+      g.fillStyle = night ? hsl(q.f(38,54),95,q.f(58,78),q.f(.65,1))
+                          : hsl(200,30,q.f(60,86),q.f(.3,.7));
+      g.fillRect(wx,wy,ww,wh);
+    }
+    if(night) softBlob(g,b.x+b.bw/2,top+b.bh*.4,b.bw*.9,hsl(42,90,60,.05));
+  });
+
+  const sb=B[Math.min(B.length-1,R.i(1,Math.max(1,B.length-2)))];
+  const sw=sb.bw*1.30, sh=Math.min(h*.115,sb.bh*.34);
+  const sxp=clamp(sb.x-sb.bw*.15,4,w-sw-4), syp=ground-sb.bh+h*.03;
+  rrect(g,sxp,syp,sw,sh,6,night?"#1b1330":"#241b3d");
+  g.strokeStyle=hsl(320,80,62,.9); g.lineWidth=2; g.strokeRect(sxp+3,syp+3,sw-6,sh-6);
+  softBlob(g,sxp+sw/2,syp+sh/2,sw*.9,hsl(320,90,60,.16));
+  if(art==="garbledSign") garbleGlyphs(g,sxp+sw/2,syp+sh/2,sh*.52,R,sub);
+  else{
+    g.save(); g.textAlign="center"; g.textBaseline="middle";
+    g.font=`900 ${sh*.5}px Georgia,serif`; g.fillStyle="#fff6d6";
+    g.fillText(R.pick(SIGN_WORDS),sxp+sw/2,syp+sh/2,sw*.84); g.restore();
+  }
+
+  gr=g.createLinearGradient(0,ground,0,h);
+  gr.addColorStop(0,hsl(230,16,night?13:30)); gr.addColorStop(1,hsl(230,16,night?7:20));
+  g.fillStyle=gr; g.fillRect(0,ground,w,h-ground);
+  g.fillStyle="rgba(255,255,255,.07)"; g.fillRect(0,ground,w,3);
+
+  const lampDir=R.sign(), lamps=[];
+  for(let i=0;i<3;i++){
+    const lx=w*(.18+i*.32)+R.f(-10,10), lh=h*R.f(.13,.17);
+    lamps.push([lx,lh]);
+    g.fillStyle=hsl(230,14,night?26:40); g.fillRect(lx-2,ground-lh,4,lh);
+    ellipse(g,lx,ground-lh,7,4,hsl(48,88,night?76:60));
+    softBlob(g,lx,ground-lh,h*.09,hsl(48,90,66,night?.20:.08));
+    const dir = (art==="shadowConflict" && i===1) ? -lampDir : lampDir;
+    g.save(); g.globalAlpha=lerp(.5,.32,sub); g.fillStyle="#000";
+    g.beginPath(); g.moveTo(lx-3,ground); g.lineTo(lx+3,ground);
+    g.lineTo(lx+dir*lh*.75+4,h*.99); g.lineTo(lx+dir*lh*.75-4,h*.99); g.closePath(); g.fill(); g.restore();
+  }
+  for(let i=0;i<R.i(1,3);i++){
+    const y=ground+h*R.f(.04,.14);
+    g.fillStyle=hsl(R.b()?10:48,95,68,.55); g.fillRect(R.f(0,.7)*w,y,R.f(.1,.3)*w,3);
+  }
+
+  let focus={x:.5,y:.6,r:.25};
+  if(art==="garbledSign")   focus={x:(sxp+sw/2)/w,y:(syp+sh/2)/h,r:.17};
+  if(art==="meltWindows"&&B[meltIdx]) focus={x:(B[meltIdx].x+B[meltIdx].bw/2)/w,y:(ground-B[meltIdx].bh/2)/h,r:.2};
+  if(art==="cloneBuilding"&&B[cloneIdx]) focus={x:(B[cloneIdx].x+B[cloneIdx].bw)/w,y:(ground-B[cloneIdx].bh/2)/h,r:.24};
+  if(art==="shadowConflict") focus={x:lamps[1][0]/w,y:(ground+h*.08)/h,r:.22};
+  return {tell:art,focus};
+}
+
+/* ------------------------------ 3. portrait ------------------------------ */
+function sceneMouthAndNose(g,w,h,cx,cy,hr,vr,skinD,R){
+  g.strokeStyle=skinD; g.lineWidth=Math.max(2,w*.006); g.lineCap="round";
+  g.beginPath(); g.moveTo(cx-hr*.06,cy+vr*.05); g.quadraticCurveTo(cx-hr*.14,cy+vr*.30,cx+hr*.05,cy+vr*.30); g.stroke();
+  const my=cy+vr*.56, mw=hr*R.f(.34,.46);
+  g.beginPath(); g.moveTo(cx-mw,my); g.quadraticCurveTo(cx,my+vr*R.f(.10,.18),cx+mw,my);
+  g.strokeStyle="hsla(6,45%,32%,.85)"; g.lineWidth=Math.max(3,w*.009); g.stroke();
+}
+function scenePortrait(g,w,h,R,ai,sub){
+  const skinH=R.f(18,32), skinS=R.f(28,52), skinL=R.f(38,76);
+  const skin=hsl(skinH,skinS,skinL), skinD=hsl(skinH,skinS,skinL-16), skinL2=hsl(skinH,skinS,skinL+8);
+  const hairH=R.pick([24,32,12,270,200]), hairL=R.f(8,34), hair=hsl(hairH,R.f(20,55),hairL);
+  const bgH=R.f(0,360);
+  const glasses=R.b(.42), hand=R.b(.5);
+
+  const opts=["eyeMismatch","hairMerge"];
+  if(hand) opts.push("extraFinger","extraFinger");
+  if(glasses) opts.push("glassesWarp");
+  const art = ai ? R.pick(opts) : null;
+
+  let gr=g.createLinearGradient(0,0,w,h);
+  gr.addColorStop(0,hsl(bgH,30,26)); gr.addColorStop(1,hsl((bgH+40)%360,34,14));
+  g.fillStyle=gr; g.fillRect(0,0,w,h);
+  for(let i=0;i<26;i++)
+    softBlob(g,R.f(0,1)*w,R.f(0,1)*h,R.f(.03,.12)*w,hsl((bgH+R.f(-30,60))%360,60,R.f(45,75),R.f(.10,.34)));
+
+  const cx=w*.5+R.f(-.03,.03)*w, cy=h*.42, hr=w*.185, vr=h*.155;
+  // shoulders
+  g.beginPath(); g.moveTo(w*.05,h); g.quadraticCurveTo(w*.22,h*.66,cx,h*.66);
+  g.quadraticCurveTo(w*.80,h*.66,w*.97,h); g.closePath();
+  g.fillStyle=hsl(R.f(190,250),R.f(15,40),R.f(18,34)); g.fill();
+  // neck + head
+  g.fillStyle=skinD; g.fillRect(cx-hr*.32,cy+vr*.5,hr*.64,h*.16);
+  ellipse(g,cx,cy,hr,vr,skin);
+  ellipse(g,cx-hr,cy+vr*.05,hr*.13,vr*.16,skinD);
+  ellipse(g,cx+hr,cy+vr*.05,hr*.13,vr*.16,skinD);
+  softBlob(g,cx-hr*.4,cy-vr*.3,hr*.9,hsl(skinH,skinS,skinL+14,.35));
+  // hair
+  g.beginPath(); g.moveTo(cx-hr*1.06,cy+vr*.35);
+  g.quadraticCurveTo(cx-hr*1.16,cy-vr*1.25,cx,cy-vr*1.16);
+  g.quadraticCurveTo(cx+hr*1.16,cy-vr*1.25,cx+hr*1.06,cy+vr*.35);
+  g.quadraticCurveTo(cx+hr*.86,cy-vr*.30,cx,cy-vr*.42);
+  g.quadraticCurveTo(cx-hr*.86,cy-vr*.30,cx-hr*1.06,cy+vr*.35);
+  g.closePath(); g.fillStyle=hair; g.fill();
+
+  // eyes
+  const ey=cy-vr*.12, ex=hr*.42, baseR=hr*.115;
+  const irisH=R.pick([28,200,120,20]);
+  function eye(x,rad,irisHue,pupOff){
+    ellipse(g,x,ey,rad*1.7,rad*1.02,"#f4f2ee");
+    ellipse(g,x+pupOff,ey,rad,rad,hsl(irisHue,45,40));
+    ellipse(g,x+pupOff,ey,rad*.45,rad*.45,"#12100f");
+    ellipse(g,x+pupOff-rad*.3,ey-rad*.3,rad*.22,rad*.22,"rgba(255,255,255,.9)");
+    g.strokeStyle="hsla(20,30%,18%,.85)"; g.lineWidth=Math.max(2,w*.005);
+    g.beginPath(); g.ellipse(x,ey,rad*1.7,rad*1.02,0,Math.PI,0); g.stroke();
+    g.beginPath(); g.moveTo(x-rad*1.7,ey-rad*1.5); g.quadraticCurveTo(x,ey-rad*2.3,x+rad*1.7,ey-rad*1.4);
+    g.lineWidth=Math.max(3,w*.011); g.strokeStyle=hair; g.stroke();
+  }
+  if(art==="eyeMismatch"){
+    const d=lerp(.45,.18,sub);
+    eye(cx-ex, baseR*(1+d), irisH, 0);
+    eye(cx+ex, baseR*(1-d*.55), (irisH+R.f(80,180))%360, baseR*d*.7);
+  } else { eye(cx-ex,baseR,irisH,0); eye(cx+ex,baseR,irisH,0); }
+  sceneMouthAndNose(g,w,h,cx,cy,hr,vr,skinD,R);
+
+  if(glasses){
+    const warp = art==="glassesWarp";
+    g.strokeStyle="rgba(20,22,28,.85)"; g.lineWidth=Math.max(3,w*.008);
+    const r1=hr*.36, r2=hr*.36*(warp?lerp(1.5,1.2,sub):1);
+    g.beginPath(); g.ellipse(cx-ex,ey,r1,r1*.78,0,0,7); g.stroke();
+    g.beginPath(); g.ellipse(cx+ex,ey+(warp?hr*.12:0),r2,r2*.78,warp?.35:0,0,7); g.stroke();
+    g.beginPath(); g.moveTo(cx-ex+r1,ey); g.lineTo(cx+ex-r2,ey+(warp?hr*.12:0)); g.stroke();
+    if(warp){ g.beginPath(); g.moveTo(cx+ex+r2,ey+hr*.12); g.quadraticCurveTo(cx+hr*.6,cy+vr*.7,cx-hr*.2,cy+vr*.55); g.stroke(); }
+  }
+
+  let handX=0,handY=0;
+  if(hand){
+    handX=cx+hr*R.f(.50,.78)*R.sign(); handY=cy+vr*R.f(.80,1.05);
+    ellipse(g,handX,handY+hr*.44,hr*.46,hr*.52,skin);
+    const n = art==="extraFinger" ? 6 : 5;
+    for(let i=0;i<n;i++){
+      const t=n===1?0:i/(n-1);
+      const fx=handX+lerp(-hr*.42,hr*.42,t)+(art==="extraFinger"?R.f(-4,4):0);
+      const fl=hr*(.60-Math.abs(t-.5)*.22)*(art==="extraFinger"&&i===n-1?lerp(1.0,.85,sub):1);
+      g.save(); g.translate(fx,handY); g.rotate(lerp(-.28,.28,t));
+      rrect(g,-hr*.105,-fl,hr*.21,fl+hr*.16,hr*.105,skinL2);
+      g.strokeStyle=hsl(skinH,skinS,skinL-22,.55); g.lineWidth=1.6;
+      g.strokeRect(-hr*.105,-fl,hr*.21,fl+hr*.16);
+      g.restore();
+    }
+  }
+
+  if(art==="hairMerge"){
+    g.save();
+    for(let i=0;i<22;i++){
+      const a=Math.PI+R.f(0,Math.PI), rr=hr*R.f(1.0,1.15);
+      const x0=cx+Math.cos(a)*rr, y0=cy+Math.sin(a)*vr*1.05;
+      g.strokeStyle=hsl(hairH,35,hairL+R.f(0,14),lerp(.55,.3,sub));
+      g.lineWidth=R.f(2,7);
+      g.beginPath(); g.moveTo(x0,y0);
+      g.quadraticCurveTo(x0+R.f(-70,70),y0-R.f(30,110),x0+R.f(-130,130),y0-R.f(60,180));
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  let focus={x:.5,y:.42,r:.24};
+  if(art==="eyeMismatch")  focus={x:cx/w,y:ey/h,r:.19};
+  if(art==="extraFinger")  focus={x:handX/w,y:(handY+hr*.1)/h,r:.20};
+  if(art==="glassesWarp")  focus={x:(cx+ex)/w,y:ey/h,r:.19};
+  if(art==="hairMerge")    focus={x:cx/w,y:(cy-vr*.7)/h,r:.28};
+  return {tell:art,focus};
+}
+
+/* -------------------------------- 4. food -------------------------------- */
+function sceneFood(g,w,h,R,ai,sub){
+  const art = ai ? R.pick(["forkTines","meltFood","plateWarp","floatingShadow"]) : null;
+  const woodH=R.f(18,34), woodL=R.f(16,42);
+  let gr=g.createLinearGradient(0,0,0,h);
+  gr.addColorStop(0,hsl(woodH,34,woodL+10)); gr.addColorStop(1,hsl(woodH,38,woodL-8));
+  g.fillStyle=gr; g.fillRect(0,0,w,h);
+  for(let i=0;i<40;i++){
+    g.strokeStyle=hsl(woodH,30,woodL+R.f(-10,12),R.f(.08,.22)); g.lineWidth=R.f(1,5);
+    const y=R.f(0,1)*h; g.beginPath(); g.moveTo(0,y); g.bezierCurveTo(w*.3,y+R.f(-8,8),w*.7,y+R.f(-8,8),w,y+R.f(-10,10)); g.stroke();
+  }
+  softBlob(g,w*R.f(.1,.4),h*R.f(.02,.2),h*.5,"rgba(255,240,210,.22)");
+
+  const px=w*.5, py=h*.55, prx=w*.295, pry=w*.295*.62;
+  const shOff = art==="floatingShadow" ? prx*lerp(.55,.3,sub) : prx*.06;
+  ellipse(g,px+shOff,py+pry*(art==="floatingShadow"?.75:.18),prx*.98,pry*.9,"rgba(0,0,0,.35)");
+  if(art==="plateWarp"){
+    g.save(); g.beginPath();
+    g.ellipse(px,py,prx,pry,R.f(-.1,.1),0,Math.PI*lerp(1.55,1.8,sub));
+    g.lineTo(px+prx*.4,py+pry*.2); g.closePath();
+    g.fillStyle="#f2f0ec"; g.fill(); g.restore();
+    g.strokeStyle="rgba(0,0,0,.18)"; g.lineWidth=3;
+    g.beginPath(); g.ellipse(px,py,prx*.82,pry*.82,0,0,Math.PI*1.35); g.stroke();
+  }else{
+    ellipse(g,px,py,prx,pry,"#f2f0ec");
+    ellipse(g,px,py,prx*.94,pry*.94,"#e7e4de");
+    ellipse(g,px,py,prx*.80,pry*.80,"#f7f6f3");
+  }
+
+  const fH=R.pick([12,28,45,95,340]);
+  const inner = art==="meltFood" ? lerp(1.15,.95,sub) : .70;
+  for(let i=0;i<60;i++){
+    const a=R.f(0,6.28), rr=R.f(0,1)**.6;
+    const fx=px+Math.cos(a)*prx*inner*rr, fy=py+Math.sin(a)*pry*inner*rr;
+    ellipse(g,fx,fy,R.f(.02,.055)*w,R.f(.015,.04)*w,
+            hsl(fH+R.f(-14,14),R.f(45,80),R.f(28,58),art==="meltFood"?.82:1),R.f(0,3));
+  }
+  for(let i=0;i<14;i++)
+    ellipse(g,px+R.f(-.5,.5)*prx*inner,py+R.f(-.5,.5)*pry*inner,R.f(.008,.02)*w,R.f(.006,.014)*w,hsl(96,55,42));
+  if(art==="meltFood")
+    for(let i=0;i<8;i++){
+      const a=R.f(0,6.28);
+      g.save(); g.globalAlpha=lerp(.7,.45,sub); g.fillStyle=hsl(fH,60,42);
+      g.beginPath(); g.ellipse(px+Math.cos(a)*prx*.92,py+Math.sin(a)*pry*.92,prx*.16,pry*.10,a,0,7); g.fill(); g.restore();
+    }
+
+  // cutlery
+  const fx0=px-prx*1.42, ky0=px+prx*1.42;
+  g.fillStyle="#c9ced6"; g.fillRect(fx0-6,py-h*.02,12,h*.18);
+  const tines = art==="forkTines" ? 5 : 4;
+  for(let i=0;i<tines;i++){
+    const t=i/(tines-1), bx=fx0+lerp(-19,19,t);
+    g.save();
+    if(art==="forkTines"){ g.translate(bx,py-h*.02); g.rotate(lerp(-.22,.26,t)*lerp(1,.6,sub));
+      g.fillStyle="#c9ced6"; g.fillRect(-5,-h*.10,10,h*.105); g.restore(); }
+    else { g.restore(); g.fillStyle="#c9ced6"; g.fillRect(bx-4.5,py-h*.02-h*.09,9,h*.093); }
+  }
+  if(art==="forkTines") ellipse(g,fx0,py-h*.06,23,9,"#c9ced6");
+  g.fillStyle="#c9ced6"; g.fillRect(ky0-5,py-h*.01,10,h*.17);
+  g.beginPath(); g.moveTo(ky0-7,py-h*.01); g.quadraticCurveTo(ky0,py-h*.13,ky0+7,py-h*.01); g.closePath(); g.fill();
+
+  const gx=w*.80, gy=h*.20;
+  ellipse(g,gx,gy+h*.06,w*.09,w*.04,"rgba(0,0,0,.25)");
+  g.fillStyle="rgba(225,240,255,.35)"; g.fillRect(gx-w*.06,gy-h*.08,w*.12,h*.14);
+  ellipse(g,gx,gy-h*.08,w*.06,w*.022,"rgba(255,255,255,.5)");
+  ellipse(g,gx,gy-h*.03,w*.055,w*.02,"rgba(180,220,255,.65)");
+
+  let focus={x:.5,y:.55,r:.26};
+  if(art==="forkTines")      focus={x:fx0/w,y:(py-h*.06)/h,r:.16};
+  if(art==="meltFood")       focus={x:(px+prx*.8)/w,y:py/h,r:.22};
+  if(art==="plateWarp")      focus={x:(px-prx*.6)/w,y:(py+pry*.6)/h,r:.22};
+  if(art==="floatingShadow") focus={x:(px+shOff)/w,y:(py+pry*.8)/h,r:.24};
+  return {tell:art,focus};
+}
+
+/* ------------------------------ 5. interior ------------------------------ */
+function sceneInterior(g,w,h,R,ai,sub){
+  const art = ai ? R.pick(["shadowConflict","legCount","warpLines","frameBleed"]) : null;
+  const wallH=R.f(20,220), wallL=R.f(58,80);
+  const floorY=h*.66;
+  let gr=g.createLinearGradient(0,0,0,floorY);
+  gr.addColorStop(0,hsl(wallH,18,wallL)); gr.addColorStop(1,hsl(wallH,16,wallL-12));
+  g.fillStyle=gr; g.fillRect(0,0,w,floorY);
+  gr=g.createLinearGradient(0,floorY,0,h);
+  gr.addColorStop(0,hsl(28,32,38)); gr.addColorStop(1,hsl(28,30,24));
+  g.fillStyle=gr; g.fillRect(0,floorY,w,h-floorY);
+  g.fillStyle=hsl(wallH,10,wallL+16); g.fillRect(0,floorY-h*.02,w,h*.02);
+
+  const vpx=w*R.f(.4,.6);
+  for(let i=-6;i<=6;i++){
+    g.strokeStyle="rgba(0,0,0,.16)"; g.lineWidth=2;
+    const bx=vpx+i*w*.22, warp = art==="warpLines" ? Math.sin(i*1.3)*w*lerp(.17,.085,sub) : 0;
+    g.beginPath(); g.moveTo(vpx+i*w*.02,floorY); g.quadraticCurveTo(bx+warp,h*.82,bx*1.5-vpx*.5+warp*2,h); g.stroke();
+  }
+
+  const wx=w*.06, wy=h*.10, ww=w*.26, wh=h*.30;
+  g.fillStyle="rgba(255,250,225,.92)"; g.fillRect(wx,wy,ww,wh);
+  g.strokeStyle=hsl(wallH,12,wallL-26); g.lineWidth=6; g.strokeRect(wx,wy,ww,wh);
+  g.beginPath(); g.moveTo(wx+ww/2,wy); g.lineTo(wx+ww/2,wy+wh); g.moveTo(wx,wy+wh/2); g.lineTo(wx+ww,wy+wh/2);
+  g.lineWidth=4; g.stroke();
+  g.save(); g.globalAlpha=.20; g.fillStyle="#fff8dc";
+  g.beginPath(); g.moveTo(wx,wy+wh); g.lineTo(wx+ww,wy); g.lineTo(w*.95,h*.92); g.lineTo(w*.2,h); g.closePath(); g.fill(); g.restore();
+
+  const fx=w*.62, fy=h*.14, fw=w*.28, fh=h*.20;
+  g.fillStyle=hsl(30,30,22); g.fillRect(fx-8,fy-8,fw+16,fh+16);
+  gr=g.createLinearGradient(fx,fy,fx+fw,fy+fh);
+  gr.addColorStop(0,hsl(R.f(180,220),50,60)); gr.addColorStop(1,hsl(R.f(10,50),60,52));
+  g.fillStyle=gr; g.fillRect(fx,fy,fw,fh);
+  ellipse(g,fx+fw*.35,fy+fh*.4,fw*.16,fh*.2,"rgba(255,255,255,.55)");
+  if(art==="frameBleed"){
+    g.save(); g.globalAlpha=lerp(.95,.7,sub); g.fillStyle=gr;
+    g.beginPath(); g.moveTo(fx+fw*.6,fy+fh);
+    g.quadraticCurveTo(fx+fw*.9,fy+fh*1.5,fx+fw*1.15,fy+fh*1.35);
+    g.lineTo(fx+fw*1.05,fy+fh*.9); g.closePath(); g.fill(); g.restore();
+  }
+
+  const sx=w*.20, sy=h*.50, sw=w*.56, sh=h*.16;
+  const shDir=R.sign();
+  g.save(); g.globalAlpha=.32; g.fillStyle="#000";
+  g.beginPath(); g.ellipse(sx+sw/2+shDir*sw*.16,sy+sh+h*.03,sw*.55,h*.028,0,0,7); g.fill(); g.restore();
+  const sofaC=hsl(R.f(180,260),R.f(18,40),R.f(30,48));
+  rrect(g,sx,sy,sw,sh,18,sofaC);
+  rrect(g,sx,sy-h*.09,sw,h*.11,16,hsl(R.f(180,260),24,38));
+  for(let i=0;i<3;i++) rrect(g,sx+sw*(.06+i*.31),sy-h*.055,sw*.26,h*.075,10,hsl(R.f(180,260),30,52));
+  const legs = art==="legCount" ? 3 : 4;
+  for(let i=0;i<4;i++){
+    if(legs===3 && i===2) continue;
+    const lx = sx + sw*(i<2 ? .07+i*.10 : .83+(i-2)*.10);
+    g.fillStyle=hsl(28,40,18); g.fillRect(lx,sy+sh,10,h*.035);
+  }
+
+  const px=w*.86, py=h*.60;
+  g.save(); g.globalAlpha=.30; g.fillStyle="#000";
+  const pDir = art==="shadowConflict" ? -shDir : shDir;
+  g.beginPath(); g.ellipse(px+pDir*w*.07,py+h*.10,w*.10,h*.02,0,0,7); g.fill(); g.restore();
+  g.fillStyle=hsl(20,45,40); g.beginPath();
+  g.moveTo(px-w*.055,py); g.lineTo(px+w*.055,py); g.lineTo(px+w*.04,py+h*.09); g.lineTo(px-w*.04,py+h*.09); g.closePath(); g.fill();
+  for(let i=0;i<9;i++){
+    const a=-Math.PI/2+R.f(-1.1,1.1);
+    g.save(); g.translate(px,py); g.rotate(a);
+    ellipse(g,0,-h*.06,w*.022,h*.055,hsl(R.f(95,140),R.f(35,60),R.f(24,42)));
+    g.restore();
+  }
+
+  let focus={x:.5,y:.5,r:.26};
+  if(art==="shadowConflict") focus={x:(px+pDir*w*.07)/w,y:(py+h*.10)/h,r:.2};
+  if(art==="legCount")       focus={x:(sx+sw*.5)/w,y:(sy+sh+h*.02)/h,r:.22};
+  if(art==="warpLines")      focus={x:.5,y:.88,r:.3};
+  if(art==="frameBleed")     focus={x:(fx+fw)/w,y:(fy+fh)/h,r:.2};
+  return {tell:art,focus};
+}
+
+const SCENES=[sceneLandscape,sceneCity,scenePortrait,sceneFood,sceneInterior];
+
+function renderPicture(canvas,seed,kindIdx,isAI,sub){
+  const g=canvas.getContext("2d"), w=canvas.width, h=canvas.height;
+  const R=rng(seed);
+  g.save(); g.clearRect(0,0,w,h);
+  const out=SCENES[kindIdx](g,w,h,R,isAI,sub);
+  g.restore();
+  grade(g,w,h,R.f(0,360),R.f(.06,.16));
+  grain(g,w,h,R.f(.05,.11));
+  vignette(g,w,h,R.f(.28,.5));
+  return out;
+}
+
+/* ==========================================================================
+   Game
+   ========================================================================== */
+const S = {
+  lang: localStorage.getItem("roai.lang") || (navigator.language||"en").startsWith("he") ? "he" : "en",
+  sound: localStorage.getItem("roai.sound") !== "0",
+  best: +(localStorage.getItem("roai.best")||0),
+  score:0, streak:0, bestStreak:0, lives:3, hits:0, seen:0, level:1,
+  cur:null, running:false, revealing:false, zoom:false,
+  aiBag:[], kindBag:[], tStart:0, tLen:0, raf:0
+};
+if(!localStorage.getItem("roai.lang")) S.lang = (navigator.language||"en").toLowerCase().startsWith("he") ? "he" : "en";
+const T = () => I18N[S.lang];
+
+const el = {
+  card:$("#card"), pic:$("#pic"), tfill:$("#tfill"), ring:$("#ring"), flash:$("#flash"),
+  reveal:$("#reveal"), verdict:$("#verdict"), truth:$("#truth"), tell:$("#tell"), pts:$("#pts"),
+  sReal:$("#stampReal"), sAI:$("#stampAI"), overlay:$("#overlay"), panel:$("#panel"),
+  score:$("#score"), streak:$("#streak"), lives:$("#lives"), toast:$("#toast"),
+  btnAI:$("#btnAI"), btnReal:$("#btnReal"), btnZoom:$("#btnZoom")
+};
+
+/* ------------------------------- sound ------------------------------- */
+let AC=null;
+function beep(freq,dur=.09,type="sine",vol=.16){
+  if(!S.sound) return;
+  try{
+    AC = AC || new (window.AudioContext||window.webkitAudioContext)();
+    const o=AC.createOscillator(), g=AC.createGain();
+    o.type=type; o.frequency.value=freq;
+    g.gain.setValueAtTime(vol,AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+dur);
+    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime+dur);
+  }catch(e){}
+}
+const buzz = ms => { try{ navigator.vibrate && navigator.vibrate(ms); }catch(e){} };
+
+/* ------------------------------ language ----------------------------- */
+function applyLang(){
+  const t=T();
+  document.documentElement.lang = S.lang;
+  document.body.dir = t.dir;
+  document.title = t.title;
+  document.querySelectorAll("[data-t]").forEach(n=>{ n.textContent = t[n.dataset.t]; });
+  $("#btnLang").textContent = t.other;
+  el.sReal.textContent = t.real.toUpperCase();
+  el.sAI.textContent = t.ai.toUpperCase();
+  localStorage.setItem("roai.lang",S.lang);
+}
+
+/* -------------------------------- HUD -------------------------------- */
+function hud(){
+  el.score.textContent = S.score;
+  el.streak.textContent = S.streak;
+  el.lives.textContent = "♥".repeat(S.lives) + "♡".repeat(Math.max(0,3-S.lives));
+  el.lives.style.color = S.lives>1 ? "var(--fg)" : "var(--bad)";
+}
+function toast(msg){
+  el.toast.textContent=msg; el.toast.classList.add("on");
+  clearTimeout(toast._t); toast._t=setTimeout(()=>el.toast.classList.remove("on"),1500);
+}
+
+/* ------------------------------ rounds ------------------------------- */
+function draw(bag,make){ if(!bag.length){ bag.push(...make()); for(let i=bag.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [bag[i],bag[j]]=[bag[j],bag[i]]; } } return bag.pop(); }
+
+function nextRound(){
+  S.revealing=false; setZoom(false);
+  el.reveal.classList.remove("on");
+  el.ring.style.opacity=0; el.flash.style.opacity=0;
+  el.card.style.transition="none"; el.card.style.transform="none";
+  el.sReal.style.opacity=0; el.sAI.style.opacity=0;
+  el.btnAI.disabled=el.btnReal.disabled=false;
+
+  const isAI = draw(S.aiBag, ()=>[true,true,false,false]);
+  const kind = draw(S.kindBag, ()=>[0,1,2,3,4]);
+  const sub  = clamp((S.level-1)/9,0,1);
+  const seed = (Math.random()*1e9)|0;
+  const info = renderPicture(el.pic, seed, kind, isAI, sub);
+  S.cur = { isAI, kind, seed, ...info };
+
+  S.tLen = Math.max(6.5, 15 - (S.level-1)*0.8) * 1000;
+  S.tStart = performance.now();
+  S.running = true;
+  cancelAnimationFrame(S.raf); S.raf = requestAnimationFrame(tick);
+}
+function tick(now){
+  if(!S.running) return;
+  const left = 1 - (now - S.tStart)/S.tLen;
+  el.tfill.style.transform = `scaleX(${clamp(left,0,1)})`;
+  el.tfill.style.filter = left<.3 ? "hue-rotate(-40deg) saturate(1.5)" : "none";
+  if(left<=0){ answer(null); return; }
+  S.raf = requestAnimationFrame(tick);
+}
+
+function answer(guessAI){
+  if(!S.running) return;
+  S.running=false; S.revealing=true; cancelAnimationFrame(S.raf);
+  el.btnAI.disabled=el.btnReal.disabled=true;
+  const t=T(), c=S.cur;
+  const timedOut = guessAI===null;
+  const ok = !timedOut && guessAI===c.isAI;
+  const left = clamp(1-(performance.now()-S.tStart)/S.tLen,0,1);
+  let gained=0;
+  S.seen++;
+  if(ok){
+    S.hits++; S.streak++; S.bestStreak=Math.max(S.bestStreak,S.streak);
+    gained = Math.round(100 + left*90 + Math.min(S.streak,8)*20);
+    S.score += gained;
+    S.level = 1 + Math.floor(S.hits/4);
+    beep(660,.08,"triangle"); setTimeout(()=>beep(990,.11,"triangle"),80); buzz(18);
+  }else{
+    S.streak=0; S.lives--;
+    beep(180,.22,"sawtooth",.13); buzz([26,60,26]);
+  }
+  hud();
+
+  el.flash.style.background = ok ? "rgba(55,214,122,.22)" : "rgba(255,84,112,.24)";
+  el.flash.style.opacity=1; setTimeout(()=>el.flash.style.opacity=0,260);
+  el.card.style.transition="transform .25s ease";
+  el.card.style.transform = ok ? "none" : "translateX(0) rotate(0deg)";
+  if(!ok){ el.card.animate([{transform:"translateX(0)"},{transform:"translateX(-9px)"},
+      {transform:"translateX(9px)"},{transform:"translateX(0)"}],{duration:260}); }
+
+  el.verdict.textContent = ok ? "✓ "+t.correct : (timedOut ? "⏱ "+t.timeup : "✕ "+t.wrong);
+  el.verdict.style.color = ok ? "var(--ok)" : "var(--bad)";
+  el.truth.textContent = c.isAI ? t.wasAI : t.wasReal;
+  el.tell.textContent = c.isAI ? t.tells[c.tell] : t.realNote;
+  el.pts.textContent = gained ? "+"+gained : "";
+  el.pts.style.color = "var(--ok)";
+  el.reveal.classList.add("on");
+
+  if(c.isAI && c.focus){
+    const r=el.card.getBoundingClientRect(), d=c.focus.r*2*r.width;
+    el.ring.style.width=d+"px"; el.ring.style.height=d+"px";
+    el.ring.style.left=(c.focus.x*r.width-d/2)+"px";
+    el.ring.style.top=(c.focus.y*r.height-d/2)+"px";
+    el.ring.style.opacity=1;
+  }
+  el.reveal._go = setTimeout(advance, 2100);
+}
+function advance(){
+  clearTimeout(el.reveal._go);
+  if(!S.revealing) return;
+  S.revealing=false;
+  if(S.lives<=0) gameOver(); else nextRound();
+}
+
+/* ------------------------------- zoom -------------------------------- */
+let zx=0, zy=0;
+function setZoom(on){
+  S.zoom=on; zx=zy=0;
+  el.btnZoom.classList.toggle("on",on);
+  el.pic.style.transition="transform .18s ease";
+  el.pic.style.transform = on ? "scale(2.1)" : "none";
+}
+el.btnZoom.addEventListener("click",()=>{ if(!S.cur) return; setZoom(!S.zoom); beep(420,.05); });
+
+/* ------------------------------- swipe ------------------------------- */
+let drag=null;
+el.card.addEventListener("pointerdown",e=>{
+  if(S.revealing){ advance(); return; }
+  if(!S.running) return;
+  drag={x:e.clientX,y:e.clientY,dx:0,dy:0,id:e.pointerId};
+  el.card.setPointerCapture(e.pointerId);
+  el.card.style.transition="none";
+});
+el.card.addEventListener("pointermove",e=>{
+  if(!drag) return;
+  drag.dx=e.clientX-drag.x; drag.dy=e.clientY-drag.y;
+  if(S.zoom){
+    zx=clamp(zx+drag.dx*.6,-el.card.clientWidth*.5,el.card.clientWidth*.5);
+    zy=clamp(zy+drag.dy*.6,-el.card.clientHeight*.5,el.card.clientHeight*.5);
+    el.pic.style.transition="none";
+    el.pic.style.transform=`scale(2.1) translate(${zx/2.1}px,${zy/2.1}px)`;
+    drag.x=e.clientX; drag.y=e.clientY; return;
+  }
+  const rot=drag.dx/22;
+  el.card.style.transform=`translate(${drag.dx}px, ${drag.dy*.25}px) rotate(${rot}deg)`;
+  el.sReal.style.opacity=clamp(drag.dx/110,0,1);
+  el.sAI.style.opacity=clamp(-drag.dx/110,0,1);
+});
+function endDrag(){
+  if(!drag) return;
+  const dx=drag.dx, tap=Math.abs(dx)<6 && Math.abs(drag.dy)<6;
+  drag=null;
+  if(S.zoom) return;
+  el.card.style.transition="transform .22s ease";
+  if(Math.abs(dx)>90 && S.running){
+    const dir=dx>0?1:-1;
+    el.card.style.transform=`translateX(${dir*window.innerWidth}px) rotate(${dir*18}deg)`;
+    answer(dir<0);            /* left = AI, right = real */
+    setTimeout(()=>{ el.card.style.transition="transform .25s ease"; el.card.style.transform="none"; },170);
+  }else{
+    el.card.style.transform="none";
+    el.sReal.style.opacity=0; el.sAI.style.opacity=0;
+    if(tap && S.revealing) advance();
+  }
+}
+el.card.addEventListener("pointerup",endDrag);
+el.card.addEventListener("pointercancel",endDrag);
+el.btnAI.addEventListener("click",()=>S.running&&answer(true));
+el.btnReal.addEventListener("click",()=>S.running&&answer(false));
+addEventListener("keydown",e=>{
+  if(e.key==="ArrowLeft") S.running&&answer(true);
+  if(e.key==="ArrowRight") S.running&&answer(false);
+  if(e.key===" "||e.key==="Enter"){ if(S.revealing) advance(); }
+});
+
+/* ------------------------------ screens ------------------------------ */
+function showIntro(){
+  const t=T();
+  el.panel.innerHTML=`
+    <h1>${t.title}</h1>
+    <p>${t.tagline}</p>
+    <div class="rules">
+      <div class="rule"><i>↔</i><div>${t.r1}</div></div>
+      <div class="rule"><i>⏱</i><div>${t.r2}</div></div>
+      <div class="rule"><i>🔍</i><div>${t.r3}</div></div>
+      <div class="rule"><i>♥</i><div>${t.r4}</div></div>
+    </div>
+    <div class="grid"><div class="box"><b>${S.best}</b><span>${t.best}</span></div>
+      <div class="box"><b>∞</b><span>${t.endless}</span></div></div>
+    <button class="cta" id="go">${t.play}</button>`;
+  el.overlay.classList.remove("hide");
+  $("#go").onclick=start;
+}
+function gameOver(){
+  const t=T();
+  const acc = S.seen ? Math.round(S.hits/S.seen*100) : 0;
+  const isBest = S.score>S.best;
+  if(isBest){ S.best=S.score; localStorage.setItem("roai.best",S.best); }
+  beep(320,.14,"triangle"); setTimeout(()=>beep(240,.24,"triangle"),140);
+  el.panel.innerHTML=`
+    <h2>${t.over}</h2>
+    ${isBest?`<p style="color:var(--warn);font-weight:700">★ ${t.newBest}</p>`:""}
+    <div class="grid">
+      <div class="box"><b>${S.score}</b><span>${t.score}</span></div>
+      <div class="box"><b>${acc}%</b><span>${t.accuracy}</span></div>
+      <div class="box"><b>${S.bestStreak}</b><span>${t.longest}</span></div>
+      <div class="box"><b>${S.best}</b><span>${t.best}</span></div>
+    </div>
+    <button class="cta" id="go">${t.again}</button>
+    <button class="cta ghost" id="sh">${t.share}</button>`;
+  el.overlay.classList.remove("hide");
+  $("#go").onclick=start;
+  $("#sh").onclick=async()=>{
+    const txt=t.shareText(S.score,acc,S.bestStreak);
+    try{
+      if(navigator.share){ await navigator.share({text:txt}); }
+      else { await navigator.clipboard.writeText(txt); toast(t.copied); }
+    }catch(e){ try{ await navigator.clipboard.writeText(txt); toast(t.copied); }catch(_){} }
+  };
+}
+function start(){
+  Object.assign(S,{score:0,streak:0,bestStreak:0,lives:3,hits:0,seen:0,level:1,aiBag:[],kindBag:[]});
+  hud(); el.overlay.classList.add("hide");
+  beep(520,.07); nextRound();
+}
+
+$("#btnLang").addEventListener("click",()=>{
+  S.lang = S.lang==="en" ? "he" : "en";
+  applyLang();
+  if(!el.overlay.classList.contains("hide")) (S.seen?gameOver:showIntro)();
+  if(S.revealing && S.cur){
+    const t=T(), c=S.cur;
+    el.truth.textContent = c.isAI ? t.wasAI : t.wasReal;
+    el.tell.textContent = c.isAI ? t.tells[c.tell] : t.realNote;
+  }
+});
+$("#btnSound").addEventListener("click",()=>{
+  S.sound=!S.sound; localStorage.setItem("roai.sound",S.sound?"1":"0");
+  $("#btnSound").textContent = S.sound?"🔊":"🔇"; if(S.sound) beep(600,.06);
+});
+
+/* keep the reveal ring glued to the artifact when the layout changes */
+addEventListener("resize",()=>{ if(S.revealing && S.cur && S.cur.isAI) el.ring.style.opacity=0; });
+
+applyLang();
+$("#btnSound").textContent = S.sound?"🔊":"🔇";
+hud();
+/* a teaser frame behind the intro panel */
+renderPicture(el.pic,(Math.random()*1e9)|0,Math.floor(Math.random()*5),Math.random()<.5,0);
+showIntro();
+</script>
+</body>
+</html>

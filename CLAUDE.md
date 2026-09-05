@@ -35,5 +35,29 @@ A CLI tool that solves a 2D point-mass problem under a constant-magnitude radial
 3. Analytical: time-difference between the two motions reaching `−R x̂`
 4. Numerical: Euler integration (N=10000) with trajectory plot via matplotlib
 
+### `real_or_ai.html` — "Real or AI?" Game
+A single-file, dependency-free mobile web game (open it in a browser — no build step, no
+network). The player sees one picture at a time and has to call it as a real photo or an
+AI generation, by swiping the card (left = AI, right = real) or tapping the buttons.
+
+Every picture is drawn at runtime on a `<canvas>` by a seeded PRNG (`mulberry32`), so the
+game ships no image assets. Five scene painters live in `SCENES` — landscape, city,
+portrait, food, interior. Each is called as `scene(g,w,h,R,ai,sub)` and returns
+`{tell, focus}`:
+- when `ai` is false the scene is rendered clean;
+- when `ai` is true one authentic generative-AI artifact is injected (six fingers,
+  gibberish signage, a reflection that doesn't match the ridgeline, two suns, conflicting
+  shadows, melting window grids, a plate rim that never closes, …);
+- `tell` is the artifact key looked up in `I18N[lang].tells`, and `focus` is the
+  normalised spot the reveal ring circles so the player learns the tell;
+- `sub` (0..1) rises with the level and shrinks/fades the artifact.
+
+Features: 3 lives, per-round timer with speed bonus, streak multiplier, difficulty ramp,
+2.1× zoom-and-pan inspector, WebAudio blips, haptics, `localStorage` best score, and an
+English/Hebrew (RTL) toggle.
+
+To add a scene: write a painter with the same signature, push it into `SCENES`, and add
+its artifact keys to the `tells` map in both languages.
+
 ### `.agents/skills/presentation-builder/`
 A reusable skill definition (`SKILL.md`) for generating PPTX decks from structured briefs. Installed via `skills-lock.json` from `supercent-io/skills-template`.
